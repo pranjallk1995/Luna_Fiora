@@ -25,7 +25,15 @@ from app.integrations.statements import StatementLocked, statement_chunks, state
 logger=logging.getLogger(__name__)
 # Lines a statement prints that are not transactions. The model is told to leave them out
 # but does not always, and a balance read as income would wreck the month's figures.
-NOT_A_TRANSACTION=re.compile(r"\b(opening|closing|available|ledger)\s+balance\b|\bbalance\s+(b/?f|c/?f|brought|carried)\b|\b(brought|carried)\s+forward\b|^\s*(sub\s*)?total\s*$|\b(sub\s*)?total\s+(amount|debits?|credits?|due|payable|balance|purchases?|spends?)\b|\b(minimum|amount)\s+(amount\s+)?due\b|\bpayment\s+received\b|\bthank\s+you\b",re.IGNORECASE)
+SUMMARY_LINES=tuple(re.compile(pattern,re.IGNORECASE) for pattern in (
+    r"\b(?:opening|closing|available|ledger)\s+balance\b",
+    r"\bbalance\s+(?:b/?f|c/?f|brought|carried)\b",
+    r"\b(?:brought|carried)\s+forward\b",
+    r"^\s*(?:sub\s*)?total\s*$",
+    r"\b(?:sub\s*)?total\s+(?:amount|debits?|credits?|due|payable|balance|purchases?|spends?)\b",
+    r"\b(?:minimum|amount)\s+(?:amount\s+)?due\b",
+    r"\bpayment\s+received\b|\bthank\s+you\b"))
+def is_summary(text): return any(pattern.search(text) for pattern in SUMMARY_LINES)
 
 class DriveImportService:
     def __init__(self,repo,oauth,extractor,key,max_files=AppConfig.DRIVE_MAX_FILES,drive_factory=None,run_inline=False):
@@ -139,7 +147,7 @@ class DriveImportService:
                     "currency":row.get("currency") or "INR","merchant":str(row.get("description") or "")[:120].strip(),"category":row.get("category") or "Uncategorized",
                     "notes":f"Imported from {file.name} on Google Drive"[:500],"source":"drive"})
                 if item.occurred_at.date()>date.today(): raise ValueError("A statement cannot list a future date.")
-                if NOT_A_TRANSACTION.search(item.merchant): raise ValueError("This line is a summary, not a transaction.")
+                if is_summary(item.merchant): raise ValueError("This line is a summary, not a transaction.")
             except (ValidationError,ValueError,InvalidOperation,TypeError,AttributeError): rejected+=1; continue
             key=f"{item.occurred_at.date()}|{item.amount}|{item.kind}|{item.merchant}"; seen[key]+=1
             digest=hashlib.sha256(f"{key}|{seen[key]}".encode()).hexdigest()[:24]

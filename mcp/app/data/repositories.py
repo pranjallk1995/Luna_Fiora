@@ -1,11 +1,13 @@
 from datetime import date
 from .database import Database
 
+UNSUPPORTED = "Unsupported resource"
+
 class FinanceRepository:
     TABLES={"transactions","commitments","goals","reminders"}
     def __init__(self, db: Database): self.db=db
     def list(self, table, start=None, end=None):
-        if table not in self.TABLES: raise ValueError("Unsupported resource")
+        if table not in self.TABLES: raise ValueError(UNSUPPORTED)
         query=f"SELECT * FROM {table}"
         params=[]
         if table=="transactions" and start and end:
@@ -13,13 +15,13 @@ class FinanceRepository:
         query+=" ORDER BY id DESC"
         with self.db.cursor() as c: c.execute(query,params); return c.fetchall()
     def create(self, table, values):
-        if table not in self.TABLES: raise ValueError("Unsupported resource")
+        if table not in self.TABLES: raise ValueError(UNSUPPORTED)
         keys=list(values); cols=",".join(keys); marks=",".join(["%s"]*len(keys))
         with self.db.cursor() as c:
             c.execute(f"INSERT INTO {table} ({cols}) VALUES ({marks}) RETURNING *",[values[k] for k in keys])
             return c.fetchone()
     def update(self, table, item_id, values):
-        if table not in self.TABLES: raise ValueError("Unsupported resource")
+        if table not in self.TABLES: raise ValueError(UNSUPPORTED)
         values={k:v for k,v in values.items() if v is not None}
         sets=",".join(f"{k}=%s" for k in values)
         with self.db.cursor() as c:
@@ -28,7 +30,7 @@ class FinanceRepository:
             if not row: raise ValueError(f"{table[:-1].title()} not found")
             return row
     def delete(self, table, item_id):
-        if table not in self.TABLES: raise ValueError("Unsupported resource")
+        if table not in self.TABLES: raise ValueError(UNSUPPORTED)
         with self.db.cursor() as c: c.execute(f"DELETE FROM {table} WHERE id=%s RETURNING id",[item_id]); return bool(c.fetchone())
     def analytics(self,start:date,end:date):
         with self.db.cursor() as c:
